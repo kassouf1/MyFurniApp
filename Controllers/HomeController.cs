@@ -8,5 +8,20 @@ namespace FurniApp.Controllers
         {
             return View();
         }
+        public IActionResult SetTestCookie()
+        {
+            Response.Cookies.Append(
+                "TestSession",
+                "FakeSessionValue123",
+                new CookieOptions
+                {
+                    HttpOnly = true,   
+                    Secure = false,     
+                    SameSite = SameSiteMode.Lax
+                });
+
+            return Content("Test cookie created.");
+        }
+
     }
 }

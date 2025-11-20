@@ -17,7 +17,6 @@
 </head> 
 <body class="@ViewData["BodyClass"]">
 
-    <!-- Navbar -->
     <nav class="custom-navbar navbar navbar-expand-md navbar-dark bg-dark" aria-label="Furni navigation bar">
         <div class="container">
             <a class="navbar-brand" asp-controller="Home" asp-action="Index">Furni<span>.</span></a>
@@ -59,11 +58,9 @@
         </div>
     </nav>
 
-    <!-- Main Body -->
     <main role="main">
         @RenderBody()
     </main>
-    <!-- Footer -->
     <footer class="footer-section @(ViewData["BodyClass"]?.ToString() == "admin-page" ? "admin-footer" : "")">
         <div class="container relative">
 
@@ -99,7 +96,6 @@
                 </div>
             }
 
-            <!-- Footer links remain the same -->
             <div class="row g-5 mb-5 mt-4">
                 <div class="col-lg-4">
                     <div class="mb-4 footer-logo-wrap">
@@ -174,10 +170,16 @@
     </footer>
 
 
-    <!-- Scripts -->
     <script src="~/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/tiny-slider.js"></script>
     <script src="~/js/custom.js"></script>
+    <script>
+        setTimeout(function () {
+            alert("Session expired — logging out for security.");
+            window.location.href = "/Account/Logout";
+        }, 15 * 60 * 1000); 
+    </script>
+
     @RenderSection("Scripts", required: false)
 </body>
 </html>

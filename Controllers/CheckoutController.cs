@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using FurniApp.Services;
 using System.Security.Claims;
 
 namespace FurniApp.Controllers
@@ -12,10 +13,12 @@ namespace FurniApp.Controllers
     public class CheckoutController : Controller
     {
         private readonly ApplicationDbContext _context;
+        private readonly IEncryptionService _encryption;
 
-        public CheckoutController(ApplicationDbContext context)
+        public CheckoutController(ApplicationDbContext context, IEncryptionService encryption)
         {
             _context = context;
+            _encryption = encryption;
         }
 
         public IActionResult Index()
@@ -25,13 +28,17 @@ namespace FurniApp.Controllers
             if (User.Identity.IsAuthenticated && TryGetUserAccountId(out var userId))
             {
                 cart = _context.CartItems
-                    .Where(c => c.UserAccountId == userId).Select(c => new CartItem
+                    .Where(c => c.UserAccountId == userId)
+                    .Select(c => new CartItem
                     {
                         ProductId = c.ProductId,
                         Title = c.Title,
                         Price = c.Price,
                         Quantity = c.Quantity,
-                        ProductImage = _context.Products.Where(p => p.Id == c.ProductId).Select(p => p.Image).FirstOrDefault()
+                        ProductImage = _context.Products
+                            .Where(p => p.Id == c.ProductId)
+                            .Select(p => p.Image)
+                            .FirstOrDefault()
                     })
                     .ToList();
             }
@@ -41,7 +48,10 @@ namespace FurniApp.Controllers
 
                 foreach (var item in cart)
                 {
-                    item.ProductImage = _context.Products.Where(p => p.Id == item.ProductId).Select(p => p.Image).FirstOrDefault();
+                    item.ProductImage = _context.Products
+                        .Where(p => p.Id == item.ProductId)
+                        .Select(p => p.Image)
+                        .FirstOrDefault();
                 }
             }
 
@@ -69,14 +79,18 @@ namespace FurniApp.Controllers
             List<CartItem> cart;
             int? userId = null;
 
+      
             if (User.Identity.IsAuthenticated && TryGetUserAccountId(out var parsedUserId))
             {
                 userId = parsedUserId;
                 var user = _context.UserAccounts.FirstOrDefault(u => u.Id == userId);
+
                 if (user != null)
                 {
-                    order.Email = user.Email;
+                    var plainEmail = _encryption.SafeDecrypt(user.Email);
+                    order.Email = plainEmail; 
                 }
+
                 cart = _context.CartItems
                     .Where(c => c.UserAccountId == userId)
                     .Select(c => new CartItem
@@ -91,6 +105,7 @@ namespace FurniApp.Controllers
             else
             {
                 cart = HttpContext.Session.GetObjectFromJson<List<CartItem>>("Cart") ?? new List<CartItem>();
+     
             }
 
             if (cart == null || !cart.Any())
@@ -99,6 +114,7 @@ namespace FurniApp.Controllers
                 return RedirectToAction("Index");
             }
 
+        
             order.OrderDate = DateTime.Now;
             order.FullName = $"{order.FirstName} {order.LastName}";
             order.Subtotal = cart.Sum(x => x.Price * x.Quantity);
@@ -108,24 +124,47 @@ namespace FurniApp.Controllers
             if (userId.HasValue)
                 order.UserId = userId.Value;
 
+          
+
+            order.FirstName = _encryption.Encrypt(order.FirstName);
+            order.LastName = _encryption.Encrypt(order.LastName);
+            order.FullName = _encryption.Encrypt(order.FullName);
+            order.Email = _encryption.Encrypt(order.Email);  
+            order.Address = _encryption.Encrypt(order.Address);
+            order.Phone = _encryption.Encrypt(order.Phone);
+            order.Country = _encryption.Encrypt(order.Country);
+
+            if (!string.IsNullOrEmpty(order.CompanyName))
+                order.CompanyName = _encryption.Encrypt(order.CompanyName);
+
+            if (!string.IsNullOrEmpty(order.State))
+                order.State = _encryption.Encrypt(order.State);
+
+            if (!string.IsNullOrEmpty(order.PostalCode))
+                order.PostalCode = _encryption.Encrypt(order.PostalCode);
+
+            if (!string.IsNullOrEmpty(order.Notes))
+                order.Notes = _encryption.Encrypt(order.Notes);
+
+
             _context.Orders.Add(order);
             _context.SaveChanges();
 
             foreach (var item in cart)
             {
-                var orderItem = new OrderItem
+                _context.OrderItems.Add(new OrderItem
                 {
                     OrderId = order.Id,
                     ProductId = item.ProductId,
                     Title = item.Title,
                     Price = item.Price,
                     Quantity = item.Quantity
-                };
-                _context.OrderItems.Add(orderItem);
+                });
             }
 
             _context.SaveChanges();
 
+            // Clear cart
             if (userId.HasValue)
             {
                 var itemsToRemove = _context.CartItems.Where(c => c.UserAccountId == userId);
@@ -139,6 +178,7 @@ namespace FurniApp.Controllers
 
             return RedirectToAction("ThankYou", new { orderId = order.Id });
         }
+
 
         private bool TryGetUserAccountId(out int userAccountId)
         {

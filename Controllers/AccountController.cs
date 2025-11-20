@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using FurniApp.Services;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Claims;
@@ -18,17 +19,20 @@ namespace FurniApp.Controllers
         private readonly UserManager<IdentityUser> _userManager;
         private readonly SignInManager<IdentityUser> _signInManager;
         private readonly RoleManager<IdentityRole> _roleManager;
+        private readonly IEncryptionService _encryption;
 
         public AccountController(
             ApplicationDbContext context,
             UserManager<IdentityUser> userManager,
             SignInManager<IdentityUser> signInManager,
-            RoleManager<IdentityRole> roleManager)
+            RoleManager<IdentityRole> roleManager,
+            IEncryptionService encryption)
         {
             _context = context;
             _userManager = userManager;
             _signInManager = signInManager;
             _roleManager = roleManager;
+            _encryption = encryption;
         }
 
         [Authorize]
@@ -37,13 +41,13 @@ namespace FurniApp.Controllers
             return View();
         }
 
+  
         [HttpGet]
         public IActionResult Login(string returnUrl = null)
         {
             ViewBag.ReturnUrl = returnUrl;
             return View();
         }
-
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Login(string email, string password, string returnUrl = null)
@@ -63,21 +67,24 @@ namespace FurniApp.Controllers
                 return View();
             }
 
-            var passwordCheck = await _signInManager.CheckPasswordSignInAsync(identityUser, password, lockoutOnFailure: false);
+            var passwordCheck = await _signInManager.CheckPasswordSignInAsync(identityUser, password, false);
             if (!passwordCheck.Succeeded)
             {
                 TempData["Error"] = "Invalid credentials. Try again.";
                 return View();
             }
 
-            var userAccount = await _context.UserAccounts.FirstOrDefaultAsync(u => u.IdentityUserId == identityUser.Id);
+            // Find UserAccount row
+            var userAccount = await _context.UserAccounts
+                .FirstOrDefaultAsync(u => u.IdentityUserId == identityUser.Id);
+
             if (userAccount == null)
             {
                 userAccount = new UserAccount
                 {
-                    Username = identityUser.UserName ?? email,
-                    Email = identityUser.Email ?? email,
-                    Password = identityUser.PasswordHash ?? string.Empty,
+                    Username = _encryption.Encrypt(identityUser.UserName ?? email),
+                    Email = _encryption.Encrypt(identityUser.Email ?? email),
+                    Password = identityUser.PasswordHash ?? "",
                     IdentityUserId = identityUser.Id
                 };
 
@@ -85,35 +92,53 @@ namespace FurniApp.Controllers
                 await _context.SaveChangesAsync();
             }
 
-            var sessionCart = HttpContext.Session.GetObjectFromJson<List<CartItem>>("Cart");
-            if (sessionCart != null && sessionCart.Any())
+            // decrypt for internal use
+            userAccount.Username = _encryption.SafeDecrypt(userAccount.Username);
+            userAccount.Email = _encryption.SafeDecrypt(userAccount.Email);
+
+            // -------------------------------
+            // ✅ MERGE GUEST CART INTO USER CART
+            // -------------------------------
+            var sessionCart = HttpContext.Session.GetObjectFromJson<List<CartItem>>("Cart")
+                              ?? new List<CartItem>();
+
+            if (sessionCart.Any())
             {
+                var userId = userAccount.Id;
+
+                // Get user cart from DB
+                var userCart = _context.CartItems.Where(c => c.UserAccountId == userId).ToList();
+
                 foreach (var item in sessionCart)
                 {
-                    var existing = await _context.CartItems.FirstOrDefaultAsync(
-                        x => x.ProductId == item.ProductId && x.UserAccountId == userAccount.Id);
+                    var existingItem = userCart.FirstOrDefault(c => c.ProductId == item.ProductId);
 
-                    if (existing != null)
+                    if (existingItem != null)
                     {
-                        existing.Quantity += item.Quantity;
+                        existingItem.Quantity += item.Quantity; // merge quantity
                     }
                     else
                     {
                         _context.CartItems.Add(new CartItem
                         {
+                            UserAccountId = userId,
                             ProductId = item.ProductId,
                             Title = item.Title,
                             Price = item.Price,
-                            Quantity = item.Quantity,
-                            UserAccountId = userAccount.Id
+                            Quantity = item.Quantity
                         });
                     }
                 }
 
-                HttpContext.Session.Remove("Cart");
                 await _context.SaveChangesAsync();
+
+                // Clear session cart
+                HttpContext.Session.Remove("Cart");
             }
 
+            // --------------------------------
+            // COMPLETE LOGIN
+            // --------------------------------
             await _signInManager.SignOutAsync();
             await _signInManager.SignInWithClaimsAsync(
                 identityUser,
@@ -128,6 +153,7 @@ namespace FurniApp.Controllers
             return RedirectToAction("Index", "Home");
         }
 
+
         [Authorize]
         public async Task<IActionResult> Logout()
         {
@@ -135,6 +161,7 @@ namespace FurniApp.Controllers
             return RedirectToAction("Index", "Home");
         }
 
+  
         [HttpGet]
         public IActionResult Register()
         {
@@ -181,9 +208,9 @@ namespace FurniApp.Controllers
 
             _context.UserAccounts.Add(new UserAccount
             {
-                Username = username,
-                Email = email,
-                Password = identityUser.PasswordHash ?? string.Empty,
+                Username = _encryption.Encrypt(username),
+                Email = _encryption.Encrypt(email),
+                Password = identityUser.PasswordHash ?? "",
                 IdentityUserId = identityUser.Id
             });
 

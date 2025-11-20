@@ -16,14 +16,12 @@ namespace FurniApp.Data
         {
             base.OnModelCreating(modelBuilder);
 
-            // 🔹 Seed default products
             modelBuilder.Entity<Product>().HasData(
                 new Product { Id = 1, Title = "Nordic Chair", Price = 50, Image = "product-1.png" },
                 new Product { Id = 2, Title = "Kruzo Aero Chair", Price = 78, Image = "product-2.png" },
                 new Product { Id = 3, Title = "Ergonomic Chair", Price = 43, Image = "product-3.png" }
             );
 
-            // 🔹 Seed Admin user + role
             var adminId = "1";
             var roleId = "100";
 
@@ -67,7 +65,6 @@ namespace FurniApp.Data
             });
         }
 
-        // 🔹 Your app tables
         public DbSet<UserAccount> UserAccounts { get; set; }
         public DbSet<Product> Products { get; set; }
         public DbSet<CartItem> CartItems { get; set; }

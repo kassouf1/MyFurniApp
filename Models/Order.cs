@@ -17,54 +17,48 @@ namespace FurniApp.Models
         [Required]
         public DateTime OrderDate { get; set; } = DateTime.Now;
 
-        [Required, StringLength(100)]
+        [Required, StringLength(1000)]
         public string FirstName { get; set; }
 
-        [Required, StringLength(100)]
+        [Required, StringLength(1000)]
         public string LastName { get; set; }
 
-        [Required, StringLength(255)]
+        [Required, StringLength(2000)]
         public string FullName { get; set; } = string.Empty;
 
-        [StringLength(255)]
+        [StringLength(2000)]
         public string? CompanyName { get; set; }
 
-        [Required, StringLength(255)]
+        [Required, StringLength(2000)]
         public string Address { get; set; }
 
-        [StringLength(100)]
+        [StringLength(1000)]
         public string? State { get; set; }
 
-        [StringLength(100)]
+        [StringLength(1000)]
         public string Country { get; set; }
 
-        [StringLength(20)]
+        [StringLength(500)]
         public string? PostalCode { get; set; }
 
-        [StringLength(100)]
+        [StringLength(2000)]
         public string Email { get; set; }
 
-        [StringLength(20)]
+        [StringLength(1000)]
         public string Phone { get; set; }
-
-
 
         public decimal Subtotal { get; set; }
         public decimal DiscountAmount { get; set; }
         public decimal Total { get; set; }
 
-        [StringLength(50)]
+        [StringLength(500)]
         public string? CouponCode { get; set; }
 
-        [StringLength(50)]
+        [StringLength(500)]
         public string PaymentMethod { get; set; } = "Bank Transfer";
 
-
-
-        [StringLength(500)]
+        [StringLength(4000)]
         public string? Notes { get; set; }
-
-
 
         public ICollection<OrderItem> Items { get; set; } = new List<OrderItem>();
     }
@@ -83,7 +77,7 @@ namespace FurniApp.Models
         [Required]
         public int ProductId { get; set; }
 
-        [StringLength(100)]
+        [StringLength(500)]
         public string Title { get; set; }
 
         public decimal Price { get; set; }

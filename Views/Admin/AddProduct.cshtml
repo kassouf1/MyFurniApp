@@ -23,9 +23,16 @@
 
         <div class="mb-3">
             <label class="form-label">Upload Image</label>
-            <input type="file" name="ImageFile" class="form-control" accept="image/*" required />
-            <small class="text-muted">Allowed formats: JPG, PNG, JPEG</small>
+
+            <input type="file" name="ImageFile" class="form-control" />
+
+            <span class="text-danger">
+                @Html.ValidationMessage("ImageFile")
+            </span>
+
+            <small class="text-muted">Allowed formats: JPG, PNG, GIF, WEBP</small>
         </div>
+
 
         <button type="submit" class="btn btn-primary">Save Product</button>
         <a asp-action="Products" class="btn btn-secondary ms-2">Cancel</a>

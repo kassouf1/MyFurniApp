@@ -15,7 +15,11 @@ namespace FurniApp.Models
 
         [Required(ErrorMessage = "Email is required")]
         [EmailAddress(ErrorMessage = "Invalid email format")]
+        [RegularExpression(@"^[a-zA-Z0-9@._-]+$",
+        ErrorMessage = "Invalid characters detected.")]
         public string Email { get; set; }
+
+
 
         [Required(ErrorMessage = "Password is required")]
         [DataType(DataType.Password)]

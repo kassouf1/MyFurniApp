@@ -1,17 +1,16 @@
 ﻿using FurniApp.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using FurniApp.Services;
+using FurniApp.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// ✅ Add MVC
 builder.Services.AddControllersWithViews();
 
-// ✅ Configure EF Core + SQL Server
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// ✅ Add Identity
 builder.Services.AddIdentity<IdentityUser, IdentityRole>(options =>
 {
     options.Password.RequireDigit = false;
@@ -23,7 +22,15 @@ builder.Services.AddIdentity<IdentityUser, IdentityRole>(options =>
 .AddEntityFrameworkStores<ApplicationDbContext>()
 .AddDefaultTokenProviders();
 
-// ✅ Configure cookie behavior
+builder.Logging.ClearProviders();
+builder.Logging.AddConsole();
+builder.Logging.AddDebug();
+
+builder.Services.Configure<EncryptionSettings>(
+    builder.Configuration.GetSection("Encryption"));
+
+builder.Services.AddSingleton<IEncryptionService, EncryptionService>();
+
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.LoginPath = "/Account/Login";
@@ -37,17 +44,23 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.Cookie.Name = "FurniAuth";
 });
 
-// ✅ Add session
 builder.Services.AddSession(options =>
 {
-    options.IdleTimeout = TimeSpan.FromMinutes(30);
-    options.Cookie.HttpOnly = true;
-    options.Cookie.IsEssential = true;
+    options.IdleTimeout = TimeSpan.FromMinutes(15); 
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always; 
+    options.Cookie.SameSite = SameSiteMode.Strict;
 });
 
 builder.Services.AddHttpContextAccessor();
 
 var app = builder.Build();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
+
+app.UseHttpsRedirection();
+
 
 // ✅ Middleware
 app.UseStaticFiles();
@@ -57,12 +70,17 @@ app.UseSession();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// ✅ Default Route
+app.MapControllerRoute(
+    name: "admin",
+    pattern: "Admin/{action=Index}/{id?}",
+    defaults: new { controller = "Admin" }
+);
+
+// 🔥 DEFAULT ROUTE
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
 
-// ✅ Auto-create admin role & user
 using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;
@@ -70,7 +88,6 @@ using (var scope = app.Services.CreateScope())
     var userManager = services.GetRequiredService<UserManager<IdentityUser>>();
     var roleManager = services.GetRequiredService<RoleManager<IdentityRole>>();
 
-    // Ensure default roles exist
     if (!await roleManager.RoleExistsAsync("User"))
     {
         await roleManager.CreateAsync(new IdentityRole("User"));
@@ -81,7 +98,6 @@ using (var scope = app.Services.CreateScope())
         await roleManager.CreateAsync(new IdentityRole("Admin"));
     }
 
-    // Ensure Admin User Exists
     var adminEmail = "admin@admin.com";
     var adminPassword = "admin";
 
@@ -103,7 +119,6 @@ using (var scope = app.Services.CreateScope())
     }
     else
     {
-        // Ensure the user is in the Admin role
         if (!await userManager.IsInRoleAsync(adminUser, "Admin"))
             await userManager.AddToRoleAsync(adminUser, "Admin");
     }
